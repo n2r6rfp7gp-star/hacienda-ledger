@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Hacienda Ledger</title>
+<style>
+
+:root{
+  --bg:#0C1512; --panel:#141F1A; --panel2:#1B2B23; --line:#24352C;
+  --ink:#E9EFE7; --muted:#8FA396; --faint:#5F7368;
+  --brass:#D9A84E; --brass-dim:#8A6E38; --leaf:#7FB584; --red:#D96C5F; --blue:#7FA6C9;
+  --r:16px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  font-size:15px;line-height:1.45;}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom));min-height:100vh;}
+.serif{font-family:"Iowan Old Style","Palatino","Georgia",serif;}
+.num{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-variant-numeric:tabular-nums;letter-spacing:-0.02em;}
+
+/* header */
+header{padding:calc(14px + env(safe-area-inset-top)) 18px 6px;}
+header .kicker{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--brass);}
+header h1{font-family:"Iowan Old Style","Palatino",Georgia,serif;font-size:26px;font-weight:600;letter-spacing:-0.01em;}
+header .sub{color:var(--muted);font-size:12.5px;margin-top:2px;}
+
+/* cycle rail — signature element */
+.rail{display:flex;gap:8px;overflow-x:auto;padding:12px 18px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.rail::-webkit-scrollbar{display:none}
+.cyc{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:999px;
+  padding:7px 13px;font-size:12.5px;color:var(--muted);white-space:nowrap;transition:all .15s;}
+.cyc small{display:block;font-size:10px;color:var(--faint);letter-spacing:.08em;text-transform:uppercase;}
+.cyc.on{background:var(--brass);border-color:var(--brass);color:#1A1408;font-weight:600;}
+.cyc.on small{color:#4A3A18;}
+.cyc.past{opacity:.45;}
+
+main{padding:10px 16px 12px;}
+.view{display:none;animation:fade .18s ease;}
+.view.on{display:block;}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px;}
+.card h2{font-family:"Iowan Old Style","Palatino",Georgia,serif;font-size:17px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;}
+.card h2 .act{font-family:-apple-system,sans-serif;font-size:12px;color:var(--brass);font-weight:600;}
+.hint{font-size:11.5px;color:var(--faint);margin-top:8px;line-height:1.4;}
+
+.bignum{font-size:30px;font-weight:600;}
+.pos{color:var(--leaf)} .neg{color:var(--red)} .gold{color:var(--brass)}
+
+.row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);gap:10px;}
+.row:last-child{border-bottom:none;}
+.row .l{min-width:0;}
+.row .l b{font-weight:600;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.row .l span{font-size:11.5px;color:var(--muted);}
+.row .r{text-align:right;flex-shrink:0;}
+.row .r b{font-size:14.5px;}
+.row .r span{display:block;font-size:11px;color:var(--muted);}
+.row.tap{cursor:pointer;}
+.row.tap:active{opacity:.6;}
+
+/* split bar */
+.splitbar{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 8px;background:var(--panel2);}
+.splitbar div{height:100%;}
+.legend{display:flex;flex-wrap:wrap;gap:10px 14px;font-size:11.5px;color:var(--muted);}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;}
+
+/* progress */
+.pbar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:7px;}
+.pbar div{height:100%;background:var(--leaf);border-radius:4px;}
+.pbar.gold div{background:var(--brass);}
+
+/* countdown ring */
+.ringwrap{display:flex;align-items:center;gap:16px;}
+.ring{width:104px;height:104px;flex-shrink:0;}
+.ring .track{stroke:var(--panel2);}
+.ring .arc{stroke:var(--brass);stroke-linecap:round;transition:stroke-dashoffset .5s;}
+.ring text{fill:var(--ink);font-family:ui-monospace,Menlo,monospace;}
+
+/* due strip */
+.duestrip{display:flex;gap:8px;overflow-x:auto;padding:4px 0 6px;scrollbar-width:none;}
+.duestrip::-webkit-scrollbar{display:none}
+.due{flex:0 0 auto;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:92px;}
+.due b{display:block;font-size:12.5px;}
+.due .when{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;}
+.due .amt{font-size:12px;margin-top:2px;}
+.due.soon{border-color:var(--brass);}
+.due.late{border-color:var(--red);}
+.badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:99px;background:var(--panel2);color:var(--muted);}
+.badge.soon{background:rgba(217,168,78,.15);color:var(--brass);}
+.badge.late{background:rgba(217,108,95,.18);color:var(--red);}
+.badge.ok{background:rgba(127,181,132,.14);color:var(--leaf);}
+
+/* buttons & forms */
+button{font:inherit;border:none;cursor:pointer;}
+.btn{width:100%;padding:13px;border-radius:12px;background:var(--brass);color:#1A1408;font-weight:600;font-size:15px;margin-top:10px;}
+.btn:active{opacity:.8}
+.btn.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line);}
+.btn.danger{background:rgba(217,108,95,.15);color:var(--red);}
+.btnrow{display:flex;gap:8px;}
+.btnrow .btn{flex:1;}
+textarea,input,select{width:100%;font:inherit;background:var(--panel2);border:1px solid var(--line);
+  border-radius:10px;color:var(--ink);padding:11px;font-size:15px;margin-top:6px;-webkit-appearance:none;}
+textarea{min-height:110px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;}
+label.f{display:block;font-size:12px;color:var(--muted);margin-top:12px;letter-spacing:.03em;}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:6px;}
+.seg button{flex:1;padding:9px 4px;background:transparent;color:var(--muted);font-size:12.5px;}
+.seg button.on{background:var(--brass);color:#1A1408;font-weight:600;}
+
+/* toggle */
+.tog{width:46px;height:27px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);position:relative;flex-shrink:0;transition:background .15s;}
+.tog::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:var(--faint);transition:all .15s;}
+.tog.on{background:var(--leaf);border-color:var(--leaf);}
+.tog.on::after{left:21px;background:#0C1512;}
+
+/* tabbar */
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:rgba(12,21,18,.92);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);
+  padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:50;}
+nav button{flex:1;background:none;color:var(--faint);font-size:10px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;}
+nav button .ic{font-size:19px;line-height:1;}
+nav button.on{color:var(--brass);}
+
+/* sheet modal */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:90;display:none;}
+.scrim.on{display:block;}
+.sheet{position:fixed;left:0;right:0;bottom:0;background:var(--panel);border-radius:20px 20px 0 0;
+  border-top:1px solid var(--line);padding:18px 18px calc(20px + env(safe-area-inset-bottom));
+  z-index:100;transform:translateY(105%);transition:transform .22s ease;max-height:86vh;overflow-y:auto;}
+.sheet.on{transform:none;}
+.sheet h3{font-family:"Iowan Old Style",Palatino,Georgia,serif;font-size:18px;margin-bottom:4px;}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 12px;}
+
+.toast{position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--panel2);border:1px solid var(--line);color:var(--ink);padding:10px 18px;border-radius:99px;
+  font-size:13px;opacity:0;transition:all .25s;z-index:120;pointer-events:none;white-space:nowrap;}
+.toast.on{opacity:1;transform:translateX(-50%);}
+.empty{color:var(--faint);font-size:13px;text-align:center;padding:18px 0;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.mini{background:var(--panel2);border-radius:12px;padding:12px;}
+.mini .lab{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;}
+.mini .val{font-size:17px;font-weight:600;margin-top:2px;}
+
+</style>
+</head>
+<body>
+
+<header style="position:relative">
+  <div class="kicker">Hacienda Verde · Ledger</div>
+  <h1 id="hTitle">Overview</h1>
+  <div class="sub" id="hSub"></div>
+  <button id="arrangeBtn" style="position:absolute;right:16px;top:calc(16px + env(safe-area-inset-top));background:var(--panel);border:1px solid var(--line);color:var(--muted);width:36px;height:36px;border-radius:10px;font-size:16px">⇅</button>
+</header>
+
+<div class="rail" id="rail"></div>
+
+<main>
+  <section class="view" id="v-overview"></section>
+  <section class="view" id="v-year"></section>
+  <section class="view" id="v-debt"></section>
+  <section class="view" id="v-savings"></section>
+  <section class="view" id="v-more"></section>
+</main>
+
+<nav id="tabbar"></nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ SEED DATA — from Cath_Finances_Master_Plan.xlsx ============ */
+const SEED = {
+  cycles: [
+    {id:"2026-05-25",label:"May 25",note:"Boracay",income:149917.13},
+    {id:"2026-06-10",label:"Jun 10",note:"",income:67220.81},
+    {id:"2026-06-25",label:"Jun 25",note:"AIP + Spain",income:465218.80},
+    {id:"2026-07-10",label:"Jul 10",note:"",income:67220.81},
+    {id:"2026-07-25",label:"Jul 25",note:"Salary ↑",income:47306.93},
+    {id:"2026-08-10",label:"Aug 10",note:"",income:67220.81},
+    {id:"2026-08-25",label:"Aug 25",note:"",income:47306.93},
+    {id:"2026-09-10",label:"Sep 10",note:"",income:67220.81},
+    {id:"2026-09-25",label:"Sep 25",note:"",income:47306.93},
+    {id:"2026-10-10",label:"Oct 10",note:"",income:67220.81},
+    {id:"2026-10-25",label:"Oct 25",note:"",income:47306.93},
+    {id:"2026-11-10",label:"Nov 10",note:"",income:67220.81},
+    {id:"2026-11-25",label:"Nov 25",note:"13th Mo + Malaysia",income:109937.04},
+    {id:"2026-12-10",label:"Dec 10",note:"",income:67220.81},
+    {id:"2026-12-25",label:"Dec 25",note:"",income:47306.93}
+  ],
+  // recurring outflows by payday. cycle: "10" | "25" | "both"
+  planned: [
+    {id:"p1",name:"Rent",amt:13912.50,cat:"household",cycle:"10"},
+    {id:"p2",name:"Internet",amt:1500,cat:"household",cycle:"10"},
+    {id:"p3",name:"Utilities",amt:2500,cat:"household",cycle:"10"},
+    {id:"p4",name:"Laundry",amt:1000,cat:"household",cycle:"10"},
+    {id:"p5",name:"Cat food 🐱",amt:2000,cat:"household",cycle:"10"},
+    {id:"p6",name:"Food",amt:4000,cat:"household",cycle:"10"},
+    {id:"p7",name:"Subscriptions",amt:2000,cat:"household",cycle:"10"},
+    {id:"p8",name:"Cash allowance",amt:8000,cat:"budget",cycle:"10"},
+    {id:"p9",name:"Mama allowance",amt:10000,cat:"budget",cycle:"10"}
+  ],
+  // card & car payments allocated to specific paydays — mirrors the Excel columns exactly
+  cardPays: [
+    {id:"c1", cycleId:"2026-05-25",name:"BPI Installment",amt:17510.43},
+    {id:"c2", cycleId:"2026-05-25",name:"Metrobank Installment",amt:11068.41},
+    {id:"c3", cycleId:"2026-05-25",name:"HSBC",amt:37545.39},
+    {id:"c4", cycleId:"2026-05-25",name:"RCBC",amt:44346.34},
+    {id:"c5", cycleId:"2026-05-25",name:"RCBC Erika",amt:12940.96},
+    {id:"c6", cycleId:"2026-06-25",name:"BPI Installment",amt:17510.43},
+    {id:"c7", cycleId:"2026-06-25",name:"Metrobank Installment",amt:11068.40},
+    {id:"c8", cycleId:"2026-06-25",name:"HSBC",amt:72736.08},
+    {id:"c9", cycleId:"2026-06-25",name:"RCBC",amt:159719.73},
+    {id:"c10",cycleId:"2026-06-25",name:"RCBC Erika",amt:12395.48},
+    {id:"c11",cycleId:"2026-06-25",name:"Car amortization",amt:40000},
+    {id:"c12",cycleId:"2026-07-10",name:"BPI Installment",amt:17510.43},
+    {id:"c13",cycleId:"2026-07-10",name:"Metrobank Installment",amt:11068.44},
+    {id:"c14",cycleId:"2026-07-25",name:"HSBC",amt:6296.07},
+    {id:"c15",cycleId:"2026-07-25",name:"RCBC",amt:4000},
+    {id:"c16",cycleId:"2026-07-25",name:"RCBC Erika",amt:6621.70},
+    {id:"c17",cycleId:"2026-07-25",name:"Car amortization",amt:30000},
+    {id:"c18",cycleId:"2026-08-10",name:"BPI Installment",amt:17510.43},
+    {id:"c19",cycleId:"2026-08-10",name:"Metrobank Installment",amt:4561.66},
+    {id:"c20",cycleId:"2026-08-25",name:"HSBC",amt:16916},
+    {id:"c21",cycleId:"2026-08-25",name:"Car amortization",amt:30000},
+    {id:"c22",cycleId:"2026-09-10",name:"BPI Installment",amt:17510.43},
+    {id:"c23",cycleId:"2026-09-10",name:"Metrobank Installment",amt:4561.66},
+    {id:"c24",cycleId:"2026-09-25",name:"RCBC",amt:17000},
+    {id:"c25",cycleId:"2026-09-25",name:"Car amortization",amt:30000},
+    {id:"c26",cycleId:"2026-10-10",name:"BPI Installment",amt:17510.43},
+    {id:"c27",cycleId:"2026-10-10",name:"Metrobank Installment",amt:4561.66},
+    {id:"c28",cycleId:"2026-10-25",name:"RCBC",amt:17000},
+    {id:"c29",cycleId:"2026-10-25",name:"Car amortization",amt:30000},
+    {id:"c30",cycleId:"2026-11-10",name:"BPI Installment",amt:17510.43},
+    {id:"c31",cycleId:"2026-11-10",name:"Metrobank Installment",amt:4561.66},
+    {id:"c32",cycleId:"2026-11-25",name:"Car amortization",amt:30000},
+    {id:"c33",cycleId:"2026-12-10",name:"BPI Installment",amt:17510.43},
+    {id:"c34",cycleId:"2026-12-10",name:"Metrobank Installment",amt:4561.66},
+    {id:"c35",cycleId:"2026-12-25",name:"Car amortization",amt:30000}
+  ],
+  cards: [
+    {id:"bpi",name:"BPI",dueDay:null},
+    {id:"mbtc",name:"Metrobank",dueDay:null},
+    {id:"hsbc",name:"HSBC",dueDay:null},
+    {id:"rcbc",name:"RCBC",dueDay:6},
+    {id:"rcbce",name:"RCBC Erika",dueDay:6}
+  ],
+  obligations: [
+    {id:"o2",name:"Car amortization",day:25,amt:30000}
+  ],
+  installments: [
+    {id:"i1",name:"BPI Credit-to-Cash",monthly:17510.43,end:"2028-12",start:"2026-01",note:"36-month term"},
+    {id:"i2",name:"Metrobank Installment",monthly:4561.66,end:"2026-12",start:"2026-01",note:"1-year term"},
+    {id:"i3",name:"Car amortization (Betty)",monthly:30000,end:"2030-05",start:"2025-06",note:"edit end month to actual loan term"}
+  ],
+  savings: [
+    {id:"s1",name:"Emergency fund",balance:300000,goal:500000},
+    {id:"s2",name:"Sinking fund",balance:0,goal:null}
+  ],
+  contribs: [],
+  subs: [
+    {id:"u1",name:"Spotify",amt:229,on:true},
+    {id:"u2",name:"YouTube Premium",amt:379,on:true},
+    {id:"u3",name:"Netflix (Mama)",amt:169,on:true},
+    {id:"u4",name:"iCloud",amt:599,on:true},
+    {id:"u5",name:"Strava",amt:219,on:true},
+    {id:"u6",name:"beIN Sports",amt:199,on:true},
+    {id:"u7",name:"Tennis TV",amt:999,on:true}
+  ],
+  layout: {
+    tabs: ["overview","year","debt","savings","more"],
+    sections: {
+      overview:["summary","dues","cardpays","household","budget"],
+      year:["totals","paydays"],
+      debt:["load","list"],
+      savings:["total","accounts","contribs"],
+      more:["subs","backup"]
+    }
+  }
+};
+</script>
+<script>
+/* ============ STATE & PERSISTENCE ============ */
+const KEY="haciendaLedger.v3";
+let S;
+function loadState(){
+  try{
+    const raw=localStorage.getItem(KEY);
+    if(raw){S=JSON.parse(raw);return;}
+  }catch(e){}
+  S=JSON.parse(JSON.stringify(SEED));
+}
+let canStore=true;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));}
+  catch(e){if(canStore){canStore=false;toast("⚠️ Can't save on this device — use Export in More");}}
+}
+loadState();
+// migrate older saved data: ensure layout exists and covers all tabs/sections
+(function ensureLayout(){
+  const def=SEED.layout;
+  if(!S.layout)S.layout=JSON.parse(JSON.stringify(def));
+  if(!S.layout.tabs)S.layout.tabs=[...def.tabs];
+  for(const t of def.tabs)if(!S.layout.tabs.includes(t))S.layout.tabs.push(t);
+  S.layout.tabs=S.layout.tabs.filter(t=>def.tabs.includes(t));
+  if(!S.layout.sections)S.layout.sections={};
+  for(const t in def.sections){
+    if(!S.layout.sections[t])S.layout.sections[t]=[...def.sections[t]];
+    for(const s of def.sections[t])if(!S.layout.sections[t].includes(s))S.layout.sections[t].push(s);
+  }
+})();
+function orderSections(tab,sec){
+  const order=(S.layout.sections[tab]||[]).filter(k=>sec[k]!==undefined);
+  for(const k in sec)if(!order.includes(k))order.push(k);
+  return order.map(k=>sec[k]).join("");
+}
+
+/* ============ HELPERS ============ */
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+function peso(n,dec){
+  if(n==null||isNaN(n))return"—";
+  const d = dec===undefined ? (Math.abs(n)>=10000?0:2) : dec;
+  return "₱"+Number(n).toLocaleString("en-PH",{minimumFractionDigits:d,maximumFractionDigits:d});
+}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("on");clearTimeout(t._x);t._x=setTimeout(()=>t.classList.remove("on"),2200);}
+function today(){return new Date();}
+function fmtDate(d){return d.toLocaleDateString("en-PH",{month:"short",day:"numeric"});}
+function daysUntil(d){const t=today();t.setHours(0,0,0,0);const x=new Date(d);x.setHours(0,0,0,0);return Math.round((x-t)/86400000);}
+function monthsBetween(a,b){return (b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth());}
+
+/* ============ SHEET MODAL ============ */
+function openSheet(html){
+  $("sheetBody").innerHTML=html;
+  $("scrim").classList.add("on");$("sheet").classList.add("on");
+}
+function closeSheet(){$("scrim").classList.remove("on");$("sheet").classList.remove("on");}
+$("scrim").onclick=closeSheet;
+
+function formSheet(title,fields,onSave,onDelete){
+  let h=`<h3>${esc(title)}</h3>`;
+  for(const f of fields){
+    h+=`<label class="f">${esc(f.label)}</label>`;
+    if(f.type==="select"){
+      h+=`<select id="f_${f.k}">`+f.opts.map(o=>`<option value="${esc(o.v)}" ${o.v===f.val?"selected":""}>${esc(o.t)}</option>`).join("")+`</select>`;
+    }else if(f.type==="seg"){
+      h+=`<div class="seg" id="f_${f.k}" data-val="${esc(f.val)}">`+f.opts.map(o=>`<button data-v="${esc(o.v)}" class="${o.v===f.val?"on":""}">${esc(o.t)}</button>`).join("")+`</div>`;
+    }else{
+      const t=f.type==="num"?"number":(f.type==="date"?"date":(f.type==="month"?"month":"text"));
+      const step=f.type==="num"?' step="0.01" inputmode="decimal"':"";
+      h+=`<input id="f_${f.k}" type="${t}"${step} value="${esc(f.val??"")}">`;
+    }
+  }
+  h+=`<button class="btn" id="fSave">Save</button>`;
+  if(onDelete)h+=`<button class="btn danger" id="fDel">Delete</button>`;
+  openSheet(h);
+  for(const f of fields){if(f.type==="seg"){
+    const seg=$("f_"+f.k);
+    seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+      seg.dataset.val=b.dataset.v;
+      seg.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+    });
+  }}
+  $("fSave").onclick=()=>{
+    const out={};
+    for(const f of fields){
+      const el=$("f_"+f.k);
+      out[f.k]=f.type==="seg"?el.dataset.val:(f.type==="num"?parseFloat(el.value)||0:el.value);
+    }
+    onSave(out);closeSheet();save();renderAll();
+  };
+  if(onDelete)$("fDel").onclick=()=>{onDelete();closeSheet();save();renderAll();};
+}
+
+/* ============ CYCLE RAIL ============ */
+let curCycle=null;
+function defaultCycle(){
+  const t=today().toISOString().slice(0,10);
+  const next=S.cycles.find(c=>c.id>=t);
+  if(next)return next.id;
+  let pick=S.cycles[0].id;
+  for(const c of S.cycles){if(c.id<=t)pick=c.id;}
+  return pick;
+}
+function renderRail(){
+  const t=today().toISOString().slice(0,10);
+  $("rail").innerHTML=S.cycles.map(c=>
+    `<button class="cyc ${c.id===curCycle?"on":""} ${c.id<t&&c.id!==curCycle?"past":""}" data-id="${c.id}">
+      ${esc(c.label)}${c.note?`<small>${esc(c.note)}</small>`:""}
+    </button>`).join("");
+  $("rail").querySelectorAll(".cyc").forEach(b=>b.onclick=()=>{curCycle=b.dataset.id;renderAll();
+    b.scrollIntoView({behavior:"smooth",inline:"center",block:"nearest"});});
+}
+
+/* ============ DUE DATES ============ */
+function ym(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+function nextDue(item){
+  const day=item.dueDay!==undefined?item.dueDay:item.day;
+  if(!day)return null;
+  const t=today();
+  let d=new Date(t.getFullYear(),t.getMonth(),day);
+  // roll to next month if paid for this month, or overdue by more than 5 days (assumed paid)
+  if(item.paid===ym(d)||daysUntil(d)<-5)d=new Date(t.getFullYear(),t.getMonth()+1,day);
+  return d;
+}
+function dueBadge(n,paidNow){
+  if(n==null)return `<span class="badge">set due day</span>`;
+  if(paidNow)return `<span class="badge ok">✓ paid · next in ${n}d</span>`;
+  if(n<0)return `<span class="badge late">${-n}d overdue</span>`;
+  if(n===0)return `<span class="badge late">due today</span>`;
+  if(n<=5)return `<span class="badge soon">in ${n}d</span>`;
+  return `<span class="badge ok">in ${n}d</span>`;
+}
+function dueStripHTML(){
+  const dues=[];
+  for(const c of S.cards)dues.push({name:c.name,d:nextDue(c),amt:null,type:"card",ref:c});
+  for(const o of S.obligations)dues.push({name:o.name,d:nextDue(o),amt:o.amt,type:"obl",ref:o});
+  dues.sort((a,b)=>(a.d?daysUntil(a.d):9999)-(b.d?daysUntil(b.d):9999));
+  const nowYm=ym(today());
+  let h=`<div class="duestrip">`;
+  for(const x of dues){
+    const n=x.d?daysUntil(x.d):null;
+    const paidNow=x.ref.paid===nowYm;
+    h+=`<div class="due ${!paidNow&&n!=null&&n<0?"late":!paidNow&&n!=null&&n<=5?"soon":""} tap dueChip" data-t="${x.type}" data-id="${x.ref.id}">
+      <span class="when">${x.d?fmtDate(x.d):"—"}</span><b>${esc(x.name)}</b>
+      ${x.amt?`<div class="amt num">${peso(x.amt)}</div>`:""}
+      ${dueBadge(n,paidNow)}</div>`;
+  }
+  return h+`</div>`;
+}
+function bindDueChips(){
+  document.querySelectorAll(".dueChip").forEach(ch=>ch.onclick=()=>{
+    const isCard=ch.dataset.t==="card";
+    const item=(isCard?S.cards:S.obligations).find(x=>x.id===ch.dataset.id);
+    dueSheet(item,isCard);
+  });
+}
+function dueSheet(item,isCard){
+  const day=isCard?item.dueDay:item.day;
+  const nowYm=ym(today());
+  const dueThis=day?new Date(today().getFullYear(),today().getMonth(),day):null;
+  const paidNow=item.paid===nowYm;
+  let h=`<h3>${esc(item.name)}</h3>`;
+  if(dueThis)h+=`<div class="hint" style="margin-top:2px">This month's due date: ${fmtDate(dueThis)}${paidNow?" — marked paid ✓":""}</div>`;
+  if(day&&!paidNow)h+=`<button class="btn" id="duMark">✓ Mark paid for ${today().toLocaleDateString("en-PH",{month:"long"})}</button>`;
+  if(paidNow)h+=`<button class="btn ghost" id="duUnmark">Undo paid</button>`;
+  h+=`<label class="f">Name</label><input id="duName" type="text" value="${esc(item.name)}" ${isCard?"":""}>
+    <label class="f">Due day of month (1–31)</label><input id="duDay" type="number" inputmode="numeric" value="${day||""}">`;
+  if(!isCard)h+=`<label class="f">Amount (₱, optional)</label><input id="duAmt" type="number" step="0.01" inputmode="decimal" value="${item.amt||""}">`;
+  h+=`<button class="btn ghost" id="duSave">Save details</button>`;
+  h+=`<button class="btn danger" id="duDel">Remove from due dates</button>`;
+  openSheet(h);
+  const mk=$("duMark");if(mk)mk.onclick=()=>{item.paid=nowYm;save();closeSheet();renderAll();toast("Marked paid — rolled to next month ✓");};
+  const um=$("duUnmark");if(um)um.onclick=()=>{item.paid=null;save();closeSheet();renderAll();toast("Undone");};
+  $("duSave").onclick=()=>{
+    item.name=$("duName").value||item.name;
+    const d=parseInt($("duDay").value);
+    const nd=d?Math.min(31,Math.max(1,d)):null;
+    if(isCard)item.dueDay=nd;else item.day=nd||item.day;
+    if(!isCard)item.amt=parseFloat($("duAmt").value)||0;
+    save();closeSheet();renderAll();
+  };
+  $("duDel").onclick=()=>{
+    if(isCard)S.cards=S.cards.filter(c=>c.id!==item.id);
+    else S.obligations=S.obligations.filter(o=>o.id!==item.id);
+    save();closeSheet();renderAll();toast("Removed");
+  };
+}
+function oblForm(o){
+  const isNew=!o;o=o||{id:uid(),name:"",day:1,amt:0};
+  formSheet(isNew?"Add due date":"Edit due date",[
+    {k:"name",label:"Name",type:"text",val:o.name},
+    {k:"day",label:"Due day of month",type:"num",val:o.day},
+    {k:"amt",label:"Amount (₱, optional)",type:"num",val:o.amt||""}
+  ],x=>{o.name=x.name;o.day=Math.min(31,Math.max(1,Math.round(x.day)||1));o.amt=x.amt;if(isNew)S.obligations.push(o);},
+  isNew?null:()=>{S.obligations=S.obligations.filter(z=>z.id!==o.id);});
+}
+
+/* ============ SHARED CYCLE TOTALS ============ */
+function cycleTotals(cid){
+  const k=cycleKind(cid);
+  let hh=0,bud=0;
+  for(const p of S.planned){
+    if(p.cycle===k||p.cycle==="both"){
+      if(p.cat==="household")hh+=p.amt;else bud+=p.amt;
+    }
+  }
+  const cards=S.cardPays.filter(c=>c.cycleId===cid).reduce((a,c)=>a+c.amt,0);
+  const cyc=S.cycles.find(c=>c.id===cid);
+  const out=hh+bud+cards;
+  return {income:cyc.income,hh,bud,cards,out,net:cyc.income-out};
+}
+
+/* ============ OVERVIEW ============ */
+const CATS=[["household","Household","#7FB584"],["budget","Allowances","#7FA6C9"],["cardpay","Cards & car","#D9A84E"]];
+function cycleKind(id){return id.slice(8,10)==="10"?"10":"25";}
+function plannedFor(cid){
+  const k=cycleKind(cid);
+  return S.planned.filter(p=>p.cycle===k||p.cycle==="both");
+}
+function cardPaysFor(cid){return S.cardPays.filter(c=>c.cycleId===cid);}
+function renderOverview(){
+  const cyc=S.cycles.find(c=>c.id===curCycle)||S.cycles[0];
+  const items=plannedFor(cyc.id);
+  const pays=cardPaysFor(cyc.id);
+  const byCat={};
+  for(const p of items)byCat[p.cat]=(byCat[p.cat]||0)+p.amt;
+  byCat.cardpay=pays.reduce((a,p)=>a+p.amt,0);
+  const out=(byCat.household||0)+(byCat.budget||0)+byCat.cardpay;
+  const remain=cyc.income-out;
+  const dleft=daysUntil(cyc.id);
+  $("hSub").textContent=`${cyc.label} cycle · ${dleft>0?dleft+" days away":dleft===0?"today":"passed"}${cyc.note?" · "+cyc.note:""}`;
+
+  let bar="",leg="";
+  for(const [k,lab,col] of CATS){
+    const v=byCat[k]||0;if(!v)continue;
+    bar+=`<div style="width:${(v/Math.max(cyc.income,out)*100).toFixed(1)}%;background:${col}"></div>`;
+    leg+=`<span><i style="background:${col}"></i>${lab} ${peso(v)}</span>`;
+  }
+
+  const sec={};
+  sec.summary=`
+  <div class="card">
+    <h2>This cycle <span class="act" id="editIncome">Edit income</span></h2>
+    <div class="grid2">
+      <div class="mini"><div class="lab">Income</div><div class="val num pos">${peso(cyc.income)}</div></div>
+      <div class="mini"><div class="lab">Planned out</div><div class="val num">${peso(out)}</div></div>
+    </div>
+    <div style="margin-top:12px"><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em">${remain>=0?"Remaining after plan":"Shortfall this cycle"}</div>
+    <div class="bignum num ${remain>=0?"pos":"neg"}">${peso(remain)}</div>
+    ${remain<0?`<div class="hint" style="color:var(--red)">⚠️ Planned payments exceed this paycheck by ${peso(-remain)} — cover from savings or move a card payment to another cycle.</div>`:""}</div>
+    <div class="splitbar">${bar}</div>
+    <div class="legend">${leg}</div>
+  </div>`;
+
+  sec.dues=`<div class="card"><h2>Due dates <span class="act" id="addObl">+ Add</span></h2>
+    ${dueStripHTML()}
+    <div class="hint">Tap a chip to mark it paid or set its due day. Gold within 5 days, red when overdue.</div></div>`;
+
+  let cp=`<div class="card"><h2>Card & car payments · ${esc(cyc.label)} <span class="act" id="addPay">+ Add</span></h2>`;
+  if(!pays.length)cp+=`<div class="empty">No card payments funded by this paycheck.<br>Add one if a statement lands here.</div>`;
+  for(const p of pays){
+    cp+=`<div class="row tap payRow" data-id="${p.id}">
+      <div class="l"><b>${esc(p.name)}</b><span>paid from this cycle</span></div>
+      <div class="r"><b class="num gold">${peso(p.amt,2)}</b></div></div>`;
+  }
+  if(pays.length)cp+=`<div class="row"><div class="l"><b>Total</b></div><div class="r"><b class="num gold">${peso(byCat.cardpay,2)}</b></div></div>`;
+  cp+=`<div class="hint">Allocated to the paycheck that funds them, regardless of statement due date.</div></div>`;
+  sec.cardpays=cp;
+
+  for(const [k,lab] of [["household","Household"],["budget","Allowances"]]){
+    const list=items.filter(p=>p.cat===k);
+    let ph=`<div class="card"><h2>${lab} <span class="act addPlan" data-cat="${k}">+ Add</span></h2>`;
+    if(!list.length)ph+=`<div class="empty">Nothing recurring on this payday.</div>`;
+    for(const p of list){
+      ph+=`<div class="row tap planRow" data-id="${p.id}">
+        <div class="l"><b>${esc(p.name)}</b><span>every ${p.cycle==="both"?"cycle":p.cycle+"th"}</span></div>
+        <div class="r"><b class="num">${peso(p.amt,2)}</b></div></div>`;
+    }
+    ph+=`</div>`;
+    sec[k]=ph;
+  }
+  $("v-overview").innerHTML=orderSections("overview",sec)
+    +`<div class="hint" style="padding:0 4px 8px">Tap any item to edit or delete. Use the ⇅ button up top to rearrange sections and tabs.</div>`;
+
+  $("editIncome").onclick=()=>formSheet(`Income · ${cyc.label}`,
+    [{k:"income",label:"Amount (₱)",type:"num",val:cyc.income},{k:"note",label:"Note",type:"text",val:cyc.note}],
+    o=>{cyc.income=o.income;cyc.note=o.note;});
+  $("addObl").onclick=()=>oblForm(null);
+  $("addPay").onclick=()=>payForm(null,cyc.id);
+  bindDueChips();
+  document.querySelectorAll(".addPlan").forEach(b=>b.onclick=()=>planForm(null,b.dataset.cat));
+  document.querySelectorAll(".planRow").forEach(r=>r.onclick=()=>planForm(S.planned.find(p=>p.id===r.dataset.id)));
+  document.querySelectorAll(".payRow").forEach(r=>r.onclick=()=>payForm(S.cardPays.find(p=>p.id===r.dataset.id)));
+}
+function payForm(p,cycleId){
+  const isNew=!p;
+  p=p||{id:uid(),cycleId:cycleId||curCycle,name:"",amt:0};
+  formSheet(isNew?"Add card/car payment":"Edit payment",[
+    {k:"name",label:"Name (e.g. HSBC, RCBC, Car amortization)",type:"text",val:p.name},
+    {k:"amt",label:"Amount (₱)",type:"num",val:p.amt},
+    {k:"cycleId",label:"Funded by which paycheck",type:"select",val:p.cycleId,
+      opts:S.cycles.map(c=>({v:c.id,t:c.label+(c.note?" · "+c.note:"")}))}
+  ],o=>{Object.assign(p,o);if(isNew)S.cardPays.push(p);},
+  isNew?null:()=>{S.cardPays=S.cardPays.filter(x=>x.id!==p.id);toast("Deleted");});
+}
+function planForm(p,cat){
+  const isNew=!p;
+  p=p||{id:uid(),name:"",amt:0,cat:cat||"household",cycle:"10"};
+  formSheet(isNew?"Add recurring expense":"Edit recurring expense",[
+    {k:"name",label:"Name",type:"text",val:p.name},
+    {k:"amt",label:"Amount (₱)",type:"num",val:p.amt},
+    {k:"cat",label:"Category",type:"seg",val:p.cat,opts:[{v:"household",t:"Household"},{v:"budget",t:"Allowance"}]},
+    {k:"cycle",label:"Which payday",type:"seg",val:p.cycle,opts:[{v:"10",t:"10th"},{v:"25",t:"25th"},{v:"both",t:"Both"}]}
+  ],o=>{
+    Object.assign(p,o);
+    if(isNew)S.planned.push(p);
+  },isNew?null:()=>{S.planned=S.planned.filter(x=>x.id!==p.id);toast("Deleted");});
+}
+
+/* ============ YEAR VIEW ============ */
+function renderYear(){
+  const t=today().toISOString().slice(0,10);
+  const rows=S.cycles.map(c=>({c,tot:cycleTotals(c.id)}));
+  const sum={income:0,hh:0,bud:0,cards:0,out:0,net:0};
+  for(const r of rows)for(const k in sum)sum[k]+=r.tot[k];
+  const maxOut=Math.max(...rows.map(r=>Math.max(r.tot.income,r.tot.out)),1);
+
+  const sec={};
+  sec.totals=`<div class="card"><h2>2026 at a glance</h2>
+    <div class="grid2">
+      <div class="mini"><div class="lab">Income</div><div class="val num pos">${peso(sum.income)}</div></div>
+      <div class="mini"><div class="lab">Planned out</div><div class="val num">${peso(sum.out)}</div></div>
+      <div class="mini"><div class="lab">Cards & car</div><div class="val num gold">${peso(sum.cards)}</div></div>
+      <div class="mini"><div class="lab">Net for the year</div><div class="val num ${sum.net>=0?"pos":"neg"}">${peso(sum.net)}</div></div>
+    </div>
+    <div class="legend" style="margin-top:10px">
+      <span><i style="background:#7FB584"></i>Household ${peso(sum.hh)}</span>
+      <span><i style="background:#7FA6C9"></i>Allowances ${peso(sum.bud)}</span>
+      <span><i style="background:#D9A84E"></i>Cards & car ${peso(sum.cards)}</span>
+    </div>
+  </div>`;
+
+  let h=`<div class="card"><h2>Every payday</h2>`;
+  for(const {c,tot} of rows){
+    const past=c.id<t;
+    const cur=c.id===curCycle;
+    const barW=v=>(v/maxOut*100).toFixed(1);
+    h+=`<div class="row tap yrRow" data-id="${c.id}" style="display:block;${past?"opacity:.5;":""}${cur?"border-left:3px solid var(--brass);padding-left:9px;margin-left:-12px;":""}">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="l"><b>${esc(c.label)}</b><span>${c.note?esc(c.note)+" · ":""}in ${peso(tot.income)} · out ${peso(tot.out)}</span></div>
+        <div class="r"><b class="num ${tot.net>=0?"pos":"neg"}">${tot.net>=0?"+":""}${peso(tot.net)}</b></div>
+      </div>
+      <div class="splitbar" style="height:8px;margin:7px 0 2px">
+        <div style="width:${barW(tot.hh)}%;background:#7FB584"></div>
+        <div style="width:${barW(tot.bud)}%;background:#7FA6C9"></div>
+        <div style="width:${barW(tot.cards)}%;background:#D9A84E"></div>
+      </div>
+    </div>`;
+  }
+  h+=`<div class="hint">Bars scaled against the biggest cycle. Tap any payday to open it in Overview. Faded rows have passed; the brass edge marks your selected cycle.</div></div>`;
+  sec.paydays=h;
+  $("v-year").innerHTML=orderSections("year",sec);
+
+  document.querySelectorAll(".yrRow").forEach(r=>r.onclick=()=>{
+    curCycle=r.dataset.id;
+    switchView("overview");
+  });
+}
+
+/* ============ INSTALLMENTS ============ */
+function instRemaining(i){
+  const now=today();
+  const [ey,em]=i.end.split("-").map(Number);
+  const [sy,sm]=i.start.split("-").map(Number);
+  const end=new Date(ey,em-1,1);
+  let from=new Date(now.getFullYear(),now.getMonth(),1);
+  const start=new Date(sy,sm-1,1);
+  if(start>from)from=start; // installment hasn't begun yet
+  const m=monthsBetween(from,end)+1;
+  return Math.min(instTotal(i),Math.max(0,m));
+}
+function instTotal(i){
+  const [sy,sm]=i.start.split("-").map(Number);
+  const [ey,em]=i.end.split("-").map(Number);
+  return Math.max(1,monthsBetween(new Date(sy,sm-1,1),new Date(ey,em-1,1))+1);
+}
+function renderDebt(){
+  const active=S.installments.filter(i=>instRemaining(i)>0);
+  const monthly=active.reduce((a,i)=>a+i.monthly,0);
+  const toGo=active.reduce((a,i)=>a+instRemaining(i)*i.monthly,0);
+  // furthest end date
+  let lastEnd=null;
+  for(const i of active){if(!lastEnd||i.end>lastEnd)lastEnd=i.end;}
+
+  const sec={};
+  sec.load=`<div class="card"><h2>Installment load</h2>
+    <div class="grid2">
+      <div class="mini"><div class="lab">Per month now</div><div class="val num gold">${peso(monthly)}</div></div>
+      <div class="mini"><div class="lab">Total to go</div><div class="val num">${peso(toGo)}</div></div>
+    </div>
+    <div class="hint">${active.length} active installment${active.length===1?"":"s"}${lastEnd?` · last one ends ${esc(lastEnd)}`:""}. Your monthly load drops as each term finishes.</div>
+  </div>`;
+
+  let h=`<div class="card"><h2>Installments <span class="act" id="addInst">+ Add</span></h2>`;
+  const sorted=[...S.installments].sort((a,b)=>a.end.localeCompare(b.end));
+  for(const i of sorted){
+    const remM=instRemaining(i),tot=instTotal(i),done=tot-remM;
+    const remAmt=remM*i.monthly;
+    const cleared=remM<=0;
+    h+=`<div class="row tap instRow" data-id="${i.id}" style="display:block">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="l"><b>${esc(i.name)}</b><span>${peso(i.monthly,2)}/mo · ${esc(i.start)} → ${esc(i.end)}${i.note?" · "+esc(i.note):""}</span></div>
+        <div class="r">${cleared?`<b class="pos">Cleared ✓</b>`:`<b class="num">${remM} of ${tot} mo left</b><span class="num">${peso(remAmt)} to go</span>`}</div>
+      </div>
+      <div class="pbar${cleared?"":" gold"}"><div style="width:${(done/tot*100).toFixed(1)}%"></div></div>
+    </div>`;
+  }
+  if(!S.installments.length)h+=`<div class="empty">No installments tracked.</div>`;
+  h+=`<div class="hint">Tap to edit terms. Months remaining count from this month through the last payment month.</div></div>`;
+  sec.list=h;
+  $("v-debt").innerHTML=orderSections("debt",sec);
+
+  $("addInst").onclick=()=>instForm(null);
+  document.querySelectorAll(".instRow").forEach(r=>r.onclick=()=>instForm(S.installments.find(i=>i.id===r.dataset.id)));
+}
+function instForm(i){
+  const isNew=!i;
+  i=i||{id:uid(),name:"",monthly:0,start:today().toISOString().slice(0,7),end:today().toISOString().slice(0,7),note:""};
+  formSheet(isNew?"Add installment":"Edit installment",[
+    {k:"name",label:"Name",type:"text",val:i.name},
+    {k:"monthly",label:"Monthly amount (₱)",type:"num",val:i.monthly},
+    {k:"start",label:"First payment month",type:"month",val:i.start},
+    {k:"end",label:"Last payment month",type:"month",val:i.end},
+    {k:"note",label:"Note",type:"text",val:i.note||""}
+  ],o=>{Object.assign(i,o);if(isNew)S.installments.push(i);},
+  isNew?null:()=>{S.installments=S.installments.filter(x=>x.id!==i.id);});
+}
+
+/* ============ SAVINGS ============ */
+function renderSavings(){
+  const total=S.savings.reduce((a,s)=>a+s.balance,0);
+  const sec={};
+  sec.total=`<div class="card"><h2>Total saved</h2>
+    <div class="bignum num pos">${peso(total)}</div>
+    <div class="hint">Across ${S.savings.length} account${S.savings.length>1?"s":""} — every peso here is a brick for Hacienda Verde 🌱</div>
+  </div>`;
+
+  let h=`<div class="card"><h2>Accounts <span class="act" id="addAcc">+ Add</span></h2>`;
+  for(const s of S.savings){
+    const p=s.goal?Math.min(1,s.balance/s.goal):null;
+    h+=`<div class="row tap accRow" data-id="${s.id}" style="display:block">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div class="l"><b>${esc(s.name)}</b><span>${s.goal?"goal "+peso(s.goal):"no goal set"}</span></div>
+        <div class="r"><b class="num pos">${peso(s.balance)}</b>${p!=null?`<span>${Math.round(p*100)}% of goal</span>`:""}</div>
+      </div>
+      ${p!=null?`<div class="pbar"><div style="width:${(p*100).toFixed(1)}%"></div></div>`:""}
+    </div>`;
+  }
+  h+=`<button class="btn" id="addContrib">+ Log a contribution</button></div>`;
+  sec.accounts=h;
+
+  const cs=[...S.contribs].sort((a,b)=>(b.date||"").localeCompare(a.date||"")).slice(0,20);
+  h=`<div class="card"><h2>Recent contributions</h2>`;
+  if(!cs.length)h+=`<div class="empty">Log contributions to build a history.</div>`;
+  for(const c of cs){
+    const acc=S.savings.find(s=>s.id===c.accId);
+    h+=`<div class="row"><div class="l"><b>${esc(acc?acc.name:"?")}</b><span>${esc(c.date)}${c.note?" · "+esc(c.note):""}</span></div>
+      <div class="r"><b class="num pos">+${peso(c.amt,2)}</b></div></div>`;
+  }
+  h+=`</div>`;
+  sec.contribs=h;
+  $("v-savings").innerHTML=orderSections("savings",sec);
+
+  $("addAcc").onclick=()=>accForm(null);
+  $("addContrib").onclick=()=>{
+    formSheet("Log contribution",[
+      {k:"accId",label:"Account",type:"select",val:S.savings[0]?.id,opts:S.savings.map(s=>({v:s.id,t:s.name}))},
+      {k:"amt",label:"Amount (₱)",type:"num",val:""},
+      {k:"date",label:"Date",type:"date",val:today().toISOString().slice(0,10)},
+      {k:"note",label:"Note",type:"text",val:""}
+    ],o=>{
+      if(!o.amt)return;
+      S.contribs.push({id:uid(),...o});
+      const acc=S.savings.find(s=>s.id===o.accId);if(acc)acc.balance+=o.amt;
+      toast("Contribution logged ✓");
+    });
+  };
+  document.querySelectorAll(".accRow").forEach(r=>r.onclick=()=>accForm(S.savings.find(s=>s.id===r.dataset.id)));
+}
+function accForm(s){
+  const isNew=!s;s=s||{id:uid(),name:"",balance:0,goal:null};
+  formSheet(isNew?"Add account":"Edit account",[
+    {k:"name",label:"Name",type:"text",val:s.name},
+    {k:"balance",label:"Current balance (₱)",type:"num",val:s.balance},
+    {k:"goal",label:"Goal (₱, optional)",type:"num",val:s.goal||""}
+  ],o=>{s.name=o.name;s.balance=o.balance;s.goal=o.goal||null;if(isNew)S.savings.push(s);},
+  isNew?null:()=>{S.savings=S.savings.filter(x=>x.id!==s.id);});
+}
+
+/* ============ MORE: subscriptions & backup ============ */
+function renderMore(){
+  const subsOn=S.subs.filter(s=>s.on);
+  const mTotal=subsOn.reduce((a,s)=>a+s.amt,0);
+  const off=S.subs.filter(s=>!s.on).reduce((a,s)=>a+s.amt,0);
+
+  const sec={};
+  let h=`<div class="card"><h2>Subscriptions <span class="act" id="addSub">+ Add</span></h2>
+    <div class="grid2" style="margin-bottom:8px">
+      <div class="mini"><div class="lab">Monthly</div><div class="val num">${peso(mTotal)}</div></div>
+      <div class="mini"><div class="lab">Per year</div><div class="val num">${peso(mTotal*12)}</div></div>
+    </div>`;
+  for(const s of S.subs){
+    h+=`<div class="row"><div class="l tap subEdit" data-id="${s.id}"><b style="${s.on?"":"opacity:.45;text-decoration:line-through"}">${esc(s.name)}</b>
+      <span class="num">${peso(s.amt)}/mo · ${peso(s.amt*12)}/yr</span></div>
+      <button class="tog ${s.on?"on":""}" data-id="${s.id}"></button></div>`;
+  }
+  if(off>0)h+=`<div class="hint">Toggled-off subs would save you <b class="num">${peso(off)}/mo</b> = <b class="num">${peso(off*12)}/yr</b> if cancelled.</div>`;
+  h+=`</div>`;
+  sec.subs=h;
+
+  sec.backup=`<div class="card"><h2>Backup & data</h2>
+    <div class="btnrow"><button class="btn ghost" id="expData">⬇︎ Export JSON</button><button class="btn ghost" id="impData">⬆︎ Import</button></div>
+    <input type="file" id="impFile" accept=".json" style="display:none">
+    <button class="btn danger" id="resetData">Reset to Excel seed</button>
+    <div class="hint">Data lives only on this device (browser storage). Export a JSON backup after big updates — especially before clearing Safari data.</div>
+  </div>`;
+  $("v-more").innerHTML=orderSections("more",sec);
+
+  $("addSub").onclick=()=>subForm(null);
+  document.querySelectorAll(".subEdit").forEach(r=>r.onclick=()=>subForm(S.subs.find(s=>s.id===r.dataset.id)));
+  document.querySelectorAll(".tog").forEach(t=>t.onclick=()=>{
+    const s=S.subs.find(x=>x.id===t.dataset.id);s.on=!s.on;save();renderMore();
+  });
+
+  $("expData").onclick=()=>{
+    const blob=new Blob([JSON.stringify(S,null,1)],{type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download="hacienda-ledger-"+today().toISOString().slice(0,10)+".json";
+    a.click();toast("Backup exported ✓");
+  };
+  $("impData").onclick=()=>$("impFile").click();
+  $("impFile").onchange=ev=>{
+    const f=ev.target.files[0];if(!f)return;
+    const r=new FileReader();
+    r.onload=()=>{try{S=JSON.parse(r.result);save();renderAll();toast("Backup restored ✓");}catch(e){toast("Invalid file");}};
+    r.readAsText(f);
+  };
+  $("resetData").onclick=()=>{
+    if(confirm("Replace everything with the original Excel data? Your edits will be lost.")){
+      S=JSON.parse(JSON.stringify(SEED));save();renderAll();toast("Reset done");
+    }
+  };
+}
+function subForm(s){
+  const isNew=!s;s=s||{id:uid(),name:"",amt:0,on:true};
+  formSheet(isNew?"Add subscription":"Edit subscription",[
+    {k:"name",label:"Name",type:"text",val:s.name},
+    {k:"amt",label:"Monthly cost (₱)",type:"num",val:s.amt}
+  ],o=>{s.name=o.name;s.amt=o.amt;if(isNew)S.subs.push(s);},
+  isNew?null:()=>{S.subs=S.subs.filter(x=>x.id!==s.id);});
+}
+
+/* ============ NAV & ARRANGE ============ */
+const TAB_META={
+  overview:{ic:"🏡",t:"Overview"},
+  year:{ic:"🗓️",t:"Year"},
+  debt:{ic:"⛰️",t:"Installments"},
+  savings:{ic:"🌱",t:"Savings"},
+  more:{ic:"⋯",t:"More"}
+};
+const SEC_META={
+  overview:{summary:"This cycle",dues:"Due dates",cardpays:"Card & car payments",household:"Household",budget:"Allowances"},
+  year:{totals:"2026 at a glance",paydays:"Every payday"},
+  debt:{load:"Installment load",list:"Installments list"},
+  savings:{total:"Total saved",accounts:"Accounts",contribs:"Recent contributions"},
+  more:{subs:"Subscriptions",backup:"Backup & data"}
+};
+const TITLES=Object.fromEntries(Object.entries(TAB_META).map(([k,v])=>[k,v.t]));
+let curView;
+function switchView(v){
+  curView=v;
+  document.querySelectorAll("#tabbar button").forEach(x=>x.classList.toggle("on",x.dataset.v===v));
+  document.querySelectorAll(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));
+  $("hTitle").textContent=TITLES[v];
+  window.scrollTo(0,0);
+  renderAll();
+}
+function renderNav(){
+  $("tabbar").innerHTML=S.layout.tabs.map(t=>
+    `<button data-v="${t}" class="${t===curView?"on":""}"><span class="ic">${TAB_META[t].ic}</span>${TAB_META[t].t}</button>`).join("");
+  document.querySelectorAll("#tabbar button").forEach(b=>b.onclick=()=>switchView(b.dataset.v));
+}
+function moveItem(arr,i,dir){
+  const j=i+dir;
+  if(j<0||j>=arr.length)return;
+  [arr[i],arr[j]]=[arr[j],arr[i]];
+}
+function arrangeSheet(){
+  const tab=curView;
+  const secs=S.layout.sections[tab]||[];
+  const arrowBtn=(kind,i,dir,dis)=>`<button class="arr" data-k="${kind}" data-i="${i}" data-d="${dir}" ${dis?"disabled":""}
+    style="width:38px;height:34px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);color:${dis?"var(--faint)":"var(--ink)"};font-size:15px">${dir<0?"▲":"▼"}</button>`;
+  let h=`<h3>Arrange layout</h3>
+    <label class="f" style="margin-top:8px">Tab order</label>`;
+  S.layout.tabs.forEach((t,i)=>{
+    h+=`<div class="row"><div class="l"><b>${TAB_META[t].ic} ${TAB_META[t].t}</b></div>
+      <div class="r" style="display:flex;gap:6px">${arrowBtn("tab",i,-1,i===0)}${arrowBtn("tab",i,1,i===S.layout.tabs.length-1)}</div></div>`;
+  });
+  h+=`<label class="f" style="margin-top:16px">Sections in ${TAB_META[tab].t}</label>`;
+  secs.forEach((s,i)=>{
+    h+=`<div class="row"><div class="l"><b>${esc(SEC_META[tab][s]||s)}</b></div>
+      <div class="r" style="display:flex;gap:6px">${arrowBtn("sec",i,-1,i===0)}${arrowBtn("sec",i,1,i===secs.length-1)}</div></div>`;
+  });
+  h+=`<div class="hint">Section order is per tab — open a different tab first to arrange its sections.</div>
+    <button class="btn" id="arrDone">Done</button>`;
+  openSheet(h);
+  document.querySelectorAll(".arr").forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.i,d=+b.dataset.d;
+    if(b.dataset.k==="tab")moveItem(S.layout.tabs,i,d);
+    else moveItem(S.layout.sections[tab],i,d);
+    save();renderNav();renderAll();arrangeSheet(); // re-open with new order
+  });
+  $("arrDone").onclick=closeSheet;
+}
+$("arrangeBtn").onclick=arrangeSheet;
+
+function renderAll(){
+  renderRail();
+  if(curView==="overview")renderOverview();
+  if(curView==="year")renderYear();
+  if(curView==="debt")renderDebt();
+  if(curView==="savings")renderSavings();
+  if(curView==="more")renderMore();
+  if(curView!=="overview"){
+    const cyc=S.cycles.find(c=>c.id===curCycle);
+    $("hSub").textContent=cyc?`Planning cycle: ${cyc.label}`:"";
+  }
+}
+curCycle=defaultCycle();
+curView=S.layout.tabs[0];
+renderNav();
+document.querySelector("#v-"+curView).classList.add("on");
+$("hTitle").textContent=TITLES[curView];
+renderAll();
+setTimeout(()=>{const on=document.querySelector(".cyc.on");if(on)on.scrollIntoView({inline:"center",block:"nearest"});},80);
+
+</script>
+</body>
+</html>
